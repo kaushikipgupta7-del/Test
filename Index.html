@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>MiniCraft App</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+html,body { margin:0; padding:0; overflow:hidden; background:black; }
+#ui {
+  position:fixed;
+  top:10px;
+  left:10px;
+  color:white;
+  font-family:monospace;
+  z-index:10;
+  background:rgba(0,0,0,0.4);
+  padding:8px;
+  border-radius:8px;
+}
+</style>
+</head>
+
+<body>
+<div id="ui">
+🟩 MiniCraft<br>
+Tap = Place<br>
+Break = Look + Tap<br>
+T = TNT
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script>
+/* ===== BASIC SETUP ===== */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 1000);
+camera.position.set(0,2,5);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+/* ===== LIGHT ===== */
+scene.add(new THREE.AmbientLight(0xffffff,0.6));
+const sun = new THREE.DirectionalLight(0xffffff,0.8);
+sun.position.set(10,20,10);
+scene.add(sun);
+
+/* ===== PLAYER ===== */
+let velY = 0;
+const gravity = -0.015;
+let onGround = false;
+
+/* ===== BLOCKS ===== */
+const geo = new THREE.BoxGeometry(1,1,1);
+const mats = {
+  grass: new THREE.MeshStandardMaterial({color:0x2ecc71}),
+  dirt: new THREE.MeshStandardMaterial({color:0x8b5a2b}),
+  tnt: new THREE.MeshStandardMaterial({color:0xff0000})
+};
+let blocks = [];
+
+function addBlock(x,y,z,type="grass"){
+  const b = new THREE.Mesh(geo, mats[type]);
+  b.position.set(x,y,z);
+  b.userData.type = type;
+  scene.add(b);
+  blocks.push(b);
+}
+
+/* ===== WORLD ===== */
+for(let x=-6;x<=6;x++){
+  for(let z=-6;z<=6;z++){
+    addBlock(x,0,z,"grass");
+  }
+}
+
+/* ===== INPUT ===== */
+const keys = {};
+addEventListener("keydown",e=>keys[e.key.toLowerCase()]=true);
+addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+
+/* ===== RAYCAST ===== */
+const raycaster = new THREE.Raycaster();
+
+/* ===== INTERACT ===== */
+function interact(){
+  raycaster.setFromCamera({x:0,y:0}, camera);
+  const hit = raycaster.intersectObjects(blocks)[0];
+  if(!hit) return;
+
+  if(hit.object.userData.type === "tnt"){
+    explode(hit.object.position);
+  }
+
+  const t = keys["t"] ? "tnt" : "dirt";
+  addBlock(
+    hit.object.position.x + hit.face.normal.x,
+    hit.object.position.y + hit.face.normal.y,
+    hit.object.position.z + hit.face.normal.z,
+    t
+  );
+}
+
+/* ===== TNT ===== */
+function explode(center){
+  blocks = blocks.filter(b=>{
+    if(b.position.distanceTo(center) < 2){
+      scene.remove(b);
+      return false;
+    }
+    return true;
+  });
+}
+
+/* ===== TOUCH ===== */
+addEventListener("touchstart", interact);
+addEventListener("mousedown", interact);
+
+/* ===== LOOP ===== */
+function animate(){
+  requestAnimationFrame(animate);
+
+  const speed = 0.1;
+  if(keys["w"]) camera.translateZ(-speed);
+  if(keys["s"]) camera.translateZ(speed);
+  if(keys["a"]) camera.translateX(-speed);
+  if(keys["d"]) camera.translateX(speed);
+
+  velY += gravity;
+  camera.position.y += velY;
+
+  if(camera.position.y < 2){
+    camera.position.y = 2;
+    velY = 0;
+    onGround = true;
+  }
+
+  if(keys[" "] && onGround){
+    velY = 0.25;
+    onGround = false;
+  }
+
+  renderer.render(scene,camera);
+}
+animate();
+
+/* ===== RESIZE ===== */
+addEventListener("resize",()=>{
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
